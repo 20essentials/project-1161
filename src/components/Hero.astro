@@ -1,0 +1,210 @@
+<script>
+  import { createNoise3D } from "simplex-noise";
+import alea from "alea";
+
+/**
+ * Herramientas auxiliares
+ */
+class Tool {
+  static randomNumber(min: number, max: number): number {
+    return Math.floor(Math.random() * (max - min + 1) + min);
+  }
+
+  static randomColorRGB(): string {
+    return `rgb(${this.randomNumber(0, 255)}, ${this.randomNumber(
+      0,
+      255
+    )}, ${this.randomNumber(0, 255)})`;
+  }
+
+  static randomColorHSL(
+    hue: number,
+    saturation: number,
+    lightness: number
+  ): string {
+    return `hsl(${hue}, ${saturation}%, ${lightness}%)`;
+  }
+
+  static gradientColor(
+    ctx: CanvasRenderingContext2D,
+    cr: number,
+    cg: number,
+    cb: number,
+    ca: number,
+    x: number,
+    y: number,
+    r: number
+  ): CanvasGradient {
+    const col = `${cr},${cg},${cb}`;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `rgba(${col},${ca * 1})`);
+    g.addColorStop(0.5, `rgba(${col},${ca * 0.5})`);
+    g.addColorStop(1, `rgba(${col},${ca * 0})`);
+    return g;
+  }
+}
+
+/**
+ * Manejo de ángulos
+ */
+class Angle {
+  a: number;
+  rad: number;
+
+  constructor(angle: number) {
+    this.a = angle;
+    this.rad = (this.a * Math.PI) / 180;
+  }
+
+  incDec(num: number): number {
+    this.a += num;
+    this.rad = (this.a * Math.PI) / 180;
+    return this.rad;
+  }
+}
+
+/**
+ * Controlador de input
+ */
+class Controller {
+  id: HTMLInputElement;
+
+  constructor(id: string) {
+    const el = document.getElementById(id);
+    if (!(el instanceof HTMLInputElement)) {
+      throw new Error(`Elemento con id '${id}' no es un input válido`);
+    }
+    this.id = el;
+  }
+
+  getVal(): string {
+    return this.id.value;
+  }
+}
+
+/**
+ * Inicialización del ruido simplex moderno
+ */
+const prng = alea("mi-seed"); // opcional: cambiar semilla
+const noise3D = createNoise3D(prng);
+
+let canvas: Canvas;
+
+/**
+ * Clase principal del canvas
+ */
+class Canvas {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  width: number;
+  height: number;
+  shapes: Shape[] = [];
+  dist: number = 15;
+
+  constructor(attachToDOM: boolean) {
+    this.canvas = document.createElement("canvas");
+    if (attachToDOM) {
+      this.canvas.style.position = "fixed";
+      this.canvas.style.display = "block";
+      this.canvas.style.top = "0";
+      this.canvas.style.left = "0";
+      document.body.appendChild(this.canvas);
+    }
+    const context = this.canvas.getContext("2d");
+    if (!context) throw new Error("No se pudo obtener el contexto 2D");
+    this.ctx = context;
+
+    this.width = this.canvas.width = window.innerWidth;
+    this.height = this.canvas.height = window.innerHeight;
+  }
+
+  init(): void {
+    this.shapes = [];
+    for (let x = 0; x < this.width + this.dist; x += this.dist) {
+      for (let y = 0; y < this.height + this.dist; y += this.dist) {
+        const s = new Shape(this.ctx, x, y, this.dist);
+        this.shapes.push(s);
+      }
+    }
+  }
+
+  render(): void {
+    this.ctx.clearRect(0, 0, this.width, this.height);
+    for (const shape of this.shapes) {
+      shape.render();
+    }
+  }
+
+  resize(): void {
+    this.width = this.canvas.width = window.innerWidth;
+    this.height = this.canvas.height = window.innerHeight;
+    this.init();
+  }
+}
+
+/**
+ * Clase Shape
+ */
+class Shape {
+  ctx: CanvasRenderingContext2D;
+  x!: number;
+  y!: number;
+  d!: number;
+  a!: Angle;
+
+  constructor(ctx: CanvasRenderingContext2D, x: number, y: number, d: number) {
+    this.ctx = ctx;
+    this.init(x, y, d);
+  }
+
+  init(x: number, y: number, d: number): void {
+    this.x = x;
+    this.y = y;
+    this.d = d;
+    this.a = new Angle(0);
+  }
+
+  draw(): void {
+    const ctx = this.ctx;
+    const scale = 0.001;
+    const noise =
+      Math.tan(Math.pow(noise3D(this.x * scale, this.y * scale, this.a.rad), 2)) *
+      Math.PI *
+      2;
+
+    ctx.save();
+    ctx.strokeStyle = "black";
+    ctx.lineWidth = Math.cos(noise) * 5;
+    ctx.translate(this.x, this.y);
+    ctx.rotate(Math.tan(noise));
+    ctx.translate(-this.x, -this.y);
+    ctx.beginPath();
+    ctx.moveTo(this.x, this.y);
+    ctx.lineTo(this.x + this.d * 10, this.y);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  render(): void {
+    this.draw();
+    this.a.incDec(0.5);
+  }
+}
+
+// ---- inicialización ----
+window.addEventListener("load", () => {
+  canvas = new Canvas(true);
+  canvas.init();
+
+  function renderLoop() {
+    requestAnimationFrame(() => {
+      canvas.render();
+      renderLoop();
+    });
+  }
+  renderLoop();
+
+  window.addEventListener("resize", () => canvas.resize());
+});
+
+</script>
